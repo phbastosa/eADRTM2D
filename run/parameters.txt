@@ -31,9 +31,9 @@ boundary_samples = 50
 boundary_damping = 0.0045
 
 snapshot = true
-beg_snap = 1000
-end_snap = 1000
-num_snap = 1
+beg_snap = 0
+end_snap = 3000
+num_snap = 16
 
 snapshot_folder = ../outputs/snapshots/
 seismogram_folder = ../outputs/seismograms/

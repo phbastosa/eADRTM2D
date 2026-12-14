@@ -569,6 +569,18 @@ void Modeling::compute_snapshots()
                 reduce_boundary(snapshot_in, snapshot_out);
                 export_binary_float(snapshot_folder + "snapshot_Vz_step" + std::to_string(timeId-tlag) + "_" + std::to_string(nz) + "x" + std::to_string(nx) + "_shot_" + std::to_string(srcId+1) + ".bin", snapshot_out, nPoints);    
 
+                cudaMemcpy(snapshot_in, d_Txx, matsize*sizeof(float), cudaMemcpyDeviceToHost);
+                reduce_boundary(snapshot_in, snapshot_out);
+                export_binary_float(snapshot_folder + "snapshot_Txx_step" + std::to_string(timeId-tlag) + "_" + std::to_string(nz) + "x" + std::to_string(nx) + "_shot_" + std::to_string(srcId+1) + ".bin", snapshot_out, nPoints);    
+
+                cudaMemcpy(snapshot_in, d_Tzz, matsize*sizeof(float), cudaMemcpyDeviceToHost);
+                reduce_boundary(snapshot_in, snapshot_out);
+                export_binary_float(snapshot_folder + "snapshot_Tzz_step" + std::to_string(timeId-tlag) + "_" + std::to_string(nz) + "x" + std::to_string(nx) + "_shot_" + std::to_string(srcId+1) + ".bin", snapshot_out, nPoints);    
+
+                cudaMemcpy(snapshot_in, d_Txz, matsize*sizeof(float), cudaMemcpyDeviceToHost);
+                reduce_boundary(snapshot_in, snapshot_out);
+                export_binary_float(snapshot_folder + "snapshot_Txz_step" + std::to_string(timeId-tlag) + "_" + std::to_string(nz) + "x" + std::to_string(nx) + "_shot_" + std::to_string(srcId+1) + ".bin", snapshot_out, nPoints);    
+
                 ++snapCount;
             }
         }
@@ -829,7 +841,7 @@ __global__ void solve_8E2T_pressure(float * Vx, float * Vz, float * Txx, float *
             Tzz[index] += dt*((L[index] + 2.0f*M[index])*dVz_dz + L[index]*dVx_dx);
             Txz[index] += dt*Mxz*(dVx_dz + dVz_dx);
 
-            Ps[index] = 0.5f*(Txx[index] + Tzz[index]);
+            Ps[index] = -0.5f*(Txx[index] + Tzz[index]);
         }
     }
 }
