@@ -52,14 +52,14 @@ void Modeling::set_models()
     auto * vs = new float[nPoints]();
     auto * ro = new float[nPoints]();
 
-    auto * Vp = new float[matsize]();
-    auto * Vs = new float[matsize]();
-    auto * Ro = new float[matsize]();
-    
     import_binary_float(vp_file, vp, nPoints);
     import_binary_float(vs_file, vs, nPoints);
     import_binary_float(ro_file, ro, nPoints);
-    
+
+    auto * Vp = new float[matsize]();
+    auto * Vs = new float[matsize]();
+    auto * Ro = new float[matsize]();
+        
     expand_boundary(vp, Vp);
     expand_boundary(vs, Vs);
     expand_boundary(ro, Ro);
@@ -468,13 +468,13 @@ void Modeling::compute_eikonal()
 
     int z_offset, x_offset, n_elements;
 
-    dim3 grd_set(NTHREADS);
-    dim3 blk_set((matsize + grd_set.x - 1) / grd_set.x);
+    dim3 blk_set(NTHREADS);
+    dim3 grd_set((matsize + blk_set.x - 1) / blk_set.x);
 
     time_set<<<grd_set,blk_set>>>(d_T, matsize);
 
-    dim3 grd_init(1,1,1);
-    dim3 blk_init(MESHDIM+1,MESHDIM+1,1);
+    dim3 blk_init(1,1,1);
+    dim3 grd_init(MESHDIM+1,MESHDIM+1,1);
 
     time_init<<<grd_init,blk_init>>>(d_T,d_S,sx,sz,dx,dz,sIdx,sIdz,nzz,nb);
 
@@ -536,8 +536,8 @@ void Modeling::source_injection()
 
 void Modeling::compute_velocity()
 {
-    dim3 grd(NTHREADS);
-    dim3 blk((matsize + grd.x - 1) / grd.x);
+    dim3 blk(NTHREADS);
+    dim3 grd((matsize + blk.x - 1) / blk.x);
 
     solve_8E2T_velocity<<<grd,blk>>>(d_Vx,d_Vz,d_Txx,d_Tzz,d_Txz,d_T,d_B,d1D,
                                      d2D,dx,dz,dt,timeId,tlag,nxx,nzz,nb);
@@ -545,8 +545,8 @@ void Modeling::compute_velocity()
 
 void Modeling::compute_pressure()
 {
-    dim3 grd(NTHREADS);
-    dim3 blk((matsize + grd.x - 1) / grd.x);
+    dim3 blk(NTHREADS);
+    dim3 grd((matsize + blk.x - 1) / blk.x);
 
     solve_8E2T_pressure<<<grd,blk>>>(d_Vx,d_Vz,d_Txx,d_Tzz,d_Txz,d_Ps,d_T,
                                      d_L,d_M,timeId,tlag,dx,dz,dt,nxx,nzz);
@@ -652,8 +652,10 @@ __global__ void time_init(float * T, float * S, float sx, float sz, float dx,
 
     int index = zi + xi*nzz;
 
-    T[index] = S[index] * sqrtf(powf((xi - nb)*dx - sx, 2.0f) + 
-                                powf((zi - nb)*dz - sz, 2.0f));
+    float rx = (xi - nb) * dx - sx;
+    float rz = (zi - nb) * dz - sz;
+
+    T[index] = S[index] * sqrtf(rx*rx + rz*rz);
 }
 
 __global__ void inner_sweep(float * T, float * S, int * sgnv, int * sgnt, int sgni, int sgnj, 
@@ -775,16 +777,16 @@ __global__ void solve_8E2T_velocity(float * Vx, float * Vz, float * Txx, float *
 
             Vz[index] += dt*Bz*(dTxz_dx + dTzz_dz); 
             Vx[index] += dt*Bx*(dTxx_dx + dTxz_dz); 
+
+            float damper = get_boundary_damper(damp1D, damp2D, i, j, nxx, nzz, nb);
+
+            Vx[index] *= damper;
+            Vz[index] *= damper;
+
+            Txx[index] *= damper;
+            Tzz[index] *= damper;
+            Txz[index] *= damper;
         }
-
-        float damper = get_boundary_damper(damp1D, damp2D, i, j, nxx, nzz, nb);
-
-        Vx[index] *= damper;
-        Vz[index] *= damper;
-
-        Txx[index] *= damper;
-        Tzz[index] *= damper;
-        Txz[index] *= damper;
     }
 }
 

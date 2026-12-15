@@ -29,7 +29,7 @@ USER_MESSAGE="
     
     $ $0 -compile                  # To build ../bin/modeling.exe     
     $ $0 -modeling                 # To execute the modeling program                 
-    $ $0 -migration                 # To execute the migration program                 
+    $ $0 -migration                # To execute the migration program                 
 -------------------------------------------------------------------------------
 "
 
@@ -64,6 +64,7 @@ case "$1" in
 -clean)
 
     rm ../bin/*.exe
+    
     rm ../inputs/data/*.bin
     rm ../inputs/models/*.bin
     rm ../inputs/geometry/*.txt
