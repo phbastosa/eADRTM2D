@@ -102,11 +102,12 @@ protected:
     float * d1D = nullptr;
     float * d2D = nullptr;
 
-    float * h_S = nullptr;
-    float * d_S = nullptr; 
-    
-    float * h_T = nullptr;
+    float * d_S = nullptr;     
     float * d_T = nullptr;
+
+    float * d_B = nullptr;     
+    float * d_L = nullptr; 
+    float * d_M = nullptr; 
 
     float * d_Ps = nullptr;
     float * d_Vx = nullptr;
@@ -115,15 +116,6 @@ protected:
     float * d_Txx = nullptr;
     float * d_Tzz = nullptr;
     float * d_Txz = nullptr;
-
-    float * h_B = nullptr;
-    float * d_B = nullptr;     
-    
-    float * h_L = nullptr;
-    float * d_L = nullptr; 
-
-    float * h_M = nullptr;
-    float * d_M = nullptr; 
 
     void set_src_weights();
     void set_rec_weights();
@@ -159,9 +151,9 @@ __global__ void solve_8E2T_pressure(float * Vx, float * Vz, float * Txx, float *
                                     float * T, float * L, float * M, int tId, int tlag, float dx, float dz, 
                                     float dt, int nxx, int nzz);
 
-__global__ void get_seismogram_GPU(float * Ps, float * Vx, float * Vz, int * rIdx, int * rIdz, float * rkw, 
-                                   float * seism_Ps, float * seism_Vx, float * seism_Vz, int nrec, int tId, 
-                                   int tlag, int nt, int nzz);
+__global__ void get_seismogram_GPU(float * Ps, float * Vx, float * Vz, int * rIdx, int * rIdz, float * rkwPs,
+                                   float * rkwVx, float * rkwVz, float * seism_Ps, float * seism_Vx, 
+                                   float * seism_Vz, int nrec, int tId, int tlag, int nt, int nzz);
 
 __device__ float get_boundary_damper(float * damp1D, float * damp2D, int i, int j, int nxx, int nzz, int nabc);
 

@@ -64,10 +64,10 @@ void Modeling::set_models()
     expand_boundary(vs, Vs);
     expand_boundary(ro, Ro);
 
-    h_S = new float[matsize]();
-    h_B = new float[matsize]();
-    h_L = new float[matsize]();
-    h_M = new float[matsize]();
+    float * h_S = new float[matsize]();
+    float * h_B = new float[matsize]();
+    float * h_L = new float[matsize]();
+    float * h_M = new float[matsize]();
 
     for (int index = 0; index < matsize; index++)
     {
@@ -90,6 +90,9 @@ void Modeling::set_models()
 
     delete[] vp; delete[] vs; delete[] ro; 
     delete[] Vp; delete[] Vs; delete[] Ro;
+    
+    delete[] h_S; delete[] h_B; 
+    delete[] h_L; delete[] h_M;
 }
 
 void Modeling::expand_boundary(float * input, float * output)
@@ -287,87 +290,6 @@ void Modeling::set_geometry()
     set_rec_weights();
 }
 
-void Modeling::set_snapshots()
-{
-    if (snapshot)
-    {
-        if (nsnap == 1) 
-            snapId.push_back(isnap);
-        else 
-        {
-            for (int i = 0; i < nsnap; i++) 
-                snapId.push_back(isnap + i * (fsnap - isnap) / (nsnap - 1));
-        }
-        
-        snapshot_in = new float[matsize]();
-        snapshot_out = new float[nPoints]();
-    }
-}
-
-void Modeling::set_seismogram()
-{
-    h_seism_Ps  = new float[nt*geometry->nrec]();
-    h_seism_Vx = new float[nt*geometry->nrec]();
-    h_seism_Vz = new float[nt*geometry->nrec]();
-
-    cudaMalloc((void**)&(d_seism_Ps), nt*geometry->nrec*sizeof(float));
-    cudaMalloc((void**)&(d_seism_Vx), nt*geometry->nrec*sizeof(float));
-    cudaMalloc((void**)&(d_seism_Vz), nt*geometry->nrec*sizeof(float));
-}
-
-void Modeling::set_wavefields()
-{
-    cudaMalloc((void**)&(d_T), matsize*sizeof(float));
-
-    cudaMalloc((void**)&(d_Ps), matsize*sizeof(float));
-    cudaMalloc((void**)&(d_Vx), matsize*sizeof(float));
-    cudaMalloc((void**)&(d_Vz), matsize*sizeof(float));
-
-    cudaMalloc((void**)&(d_Txx), matsize*sizeof(float));
-    cudaMalloc((void**)&(d_Tzz), matsize*sizeof(float));
-    cudaMalloc((void**)&(d_Txz), matsize*sizeof(float));
-}
-
-void Modeling::run_wave_propagation()
-{
-    for (srcId = 0; srcId < geometry->nsrc; srcId++)  
-    {
-        get_shot_position();                      
-        time_propagation();
-        show_information();
-        export_seismograms();
-    }
-}
-
-void Modeling::get_shot_position()
-{
-    sx = geometry->xsrc[srcId];
-    sz = geometry->zsrc[srcId];
-
-    sIdx = (int)(sx / dx);
-    sIdz = (int)(sz / dz);
-
-    set_src_weights();
-
-    sIdx += nb;
-    sIdz += nb;
-}
-
-void Modeling::set_src_weights()
-{
-    float * h_skw = new float[DGS*DGS]();
-
-    auto skw = kaiser_weights(sx, sz, sIdx, sIdz, dx, dz);
-
-    for (int xId = 0; xId < DGS; xId++)
-        for (int zId = 0; zId < DGS; zId++)
-            h_skw[zId + xId*DGS] = skw[zId][xId];
-
-    cudaMemcpy(d_skw, h_skw, DGS*DGS*sizeof(float), cudaMemcpyHostToDevice);
-    
-    delete[] h_skw;
-}
-
 void Modeling::set_rec_weights()
 {
     int * h_rIdx = new int[geometry->nrec]();
@@ -416,12 +338,93 @@ void Modeling::set_rec_weights()
     delete[] h_rIdz;
 }
 
+void Modeling::set_snapshots()
+{
+    if (snapshot)
+    {
+        if (nsnap == 1) 
+            snapId.push_back(isnap);
+        else 
+        {
+            for (int i = 0; i < nsnap; i++) 
+                snapId.push_back(isnap + i * (fsnap - isnap) / (nsnap - 1));
+        }
+        
+        snapshot_in = new float[matsize]();
+        snapshot_out = new float[nPoints]();
+    }
+}
+
+void Modeling::set_seismogram()
+{
+    h_seism_Ps = new float[nt*geometry->nrec]();
+    h_seism_Vx = new float[nt*geometry->nrec]();
+    h_seism_Vz = new float[nt*geometry->nrec]();
+
+    cudaMalloc((void**)&(d_seism_Ps), nt*geometry->nrec*sizeof(float));
+    cudaMalloc((void**)&(d_seism_Vx), nt*geometry->nrec*sizeof(float));
+    cudaMalloc((void**)&(d_seism_Vz), nt*geometry->nrec*sizeof(float));
+}
+
+void Modeling::set_wavefields()
+{
+    cudaMalloc((void**)&(d_T), matsize*sizeof(float));
+
+    cudaMalloc((void**)&(d_Ps), matsize*sizeof(float));
+    cudaMalloc((void**)&(d_Vx), matsize*sizeof(float));
+    cudaMalloc((void**)&(d_Vz), matsize*sizeof(float));
+
+    cudaMalloc((void**)&(d_Txx), matsize*sizeof(float));
+    cudaMalloc((void**)&(d_Tzz), matsize*sizeof(float));
+    cudaMalloc((void**)&(d_Txz), matsize*sizeof(float));
+}
+
+void Modeling::run_wave_propagation()
+{
+    for (srcId = 0; srcId < geometry->nsrc; srcId++)  
+    {
+        get_shot_position();                      
+        show_information();
+        time_propagation();
+        export_seismograms();
+    }
+}
+
+void Modeling::get_shot_position()
+{
+    sx = geometry->xsrc[srcId];
+    sz = geometry->zsrc[srcId];
+
+    sIdx = (int)(sx / dx);
+    sIdz = (int)(sz / dz);
+
+    set_src_weights();
+
+    sIdx += nb;
+    sIdz += nb;
+}
+
+void Modeling::set_src_weights()
+{
+    float * h_skw = new float[DGS*DGS]();
+
+    auto skw = kaiser_weights(sx, sz, sIdx, sIdz, dx, dz);
+
+    for (int xId = 0; xId < DGS; xId++)
+        for (int zId = 0; zId < DGS; zId++)
+            h_skw[zId + xId*DGS] = skw[zId][xId];
+
+    cudaMemcpy(d_skw, h_skw, DGS*DGS*sizeof(float), cudaMemcpyHostToDevice);
+    
+    delete[] h_skw;
+}
+
 void Modeling::show_information()
 {
     auto clear = system("clear");
     
     std::cout << "-----------------------------------------------------------\n";
-    std::cout << " \033[34meFWI2D\033[0;0m -------------------------------------------\n";
+    std::cout << " \033[34meADRTM2D\033[0;0m -------------------------------------------\n";
     std::cout << "-----------------------------------------------------------\n\n";
 
     std::cout << "Model dimensions: (z = " << (nz - 1)*dz << ", x = " << (nx - 1) * dx <<") m\n\n";
@@ -557,29 +560,34 @@ void Modeling::compute_snapshots()
         {
             if ((timeId-tlag) == snapId[snapCount])
             {
+                std::string suffix = std::to_string(timeId-tlag) + "_" + 
+                                     std::to_string(nz) + "x" + 
+                                     std::to_string(nx) + "_shot_" + 
+                                     std::to_string(srcId+1) + ".bin";
+
                 cudaMemcpy(snapshot_in, d_Ps, matsize*sizeof(float), cudaMemcpyDeviceToHost);
                 reduce_boundary(snapshot_in, snapshot_out);
-                export_binary_float(snapshot_folder + "snapshot_Ps_step" + std::to_string(timeId-tlag) + "_" + std::to_string(nz) + "x" + std::to_string(nx) + "_shot_" + std::to_string(srcId+1) + ".bin", snapshot_out, nPoints);    
+                export_binary_float(snapshot_folder + "snapshot_Ps_step" + suffix, snapshot_out, nPoints);    
 
                 cudaMemcpy(snapshot_in, d_Vx, matsize*sizeof(float), cudaMemcpyDeviceToHost);
                 reduce_boundary(snapshot_in, snapshot_out);
-                export_binary_float(snapshot_folder + "snapshot_Vx_step" + std::to_string(timeId-tlag) + "_" + std::to_string(nz) + "x" + std::to_string(nx) + "_shot_" + std::to_string(srcId+1) + ".bin", snapshot_out, nPoints);    
+                export_binary_float(snapshot_folder + "snapshot_Vx_step" + suffix, snapshot_out, nPoints);    
                 
                 cudaMemcpy(snapshot_in, d_Vz, matsize*sizeof(float), cudaMemcpyDeviceToHost);
                 reduce_boundary(snapshot_in, snapshot_out);
-                export_binary_float(snapshot_folder + "snapshot_Vz_step" + std::to_string(timeId-tlag) + "_" + std::to_string(nz) + "x" + std::to_string(nx) + "_shot_" + std::to_string(srcId+1) + ".bin", snapshot_out, nPoints);    
+                export_binary_float(snapshot_folder + "snapshot_Vz_step" + suffix, snapshot_out, nPoints);    
 
                 cudaMemcpy(snapshot_in, d_Txx, matsize*sizeof(float), cudaMemcpyDeviceToHost);
                 reduce_boundary(snapshot_in, snapshot_out);
-                export_binary_float(snapshot_folder + "snapshot_Txx_step" + std::to_string(timeId-tlag) + "_" + std::to_string(nz) + "x" + std::to_string(nx) + "_shot_" + std::to_string(srcId+1) + ".bin", snapshot_out, nPoints);    
+                export_binary_float(snapshot_folder + "snapshot_Txx_step" + suffix, snapshot_out, nPoints);    
 
                 cudaMemcpy(snapshot_in, d_Tzz, matsize*sizeof(float), cudaMemcpyDeviceToHost);
                 reduce_boundary(snapshot_in, snapshot_out);
-                export_binary_float(snapshot_folder + "snapshot_Tzz_step" + std::to_string(timeId-tlag) + "_" + std::to_string(nz) + "x" + std::to_string(nx) + "_shot_" + std::to_string(srcId+1) + ".bin", snapshot_out, nPoints);    
+                export_binary_float(snapshot_folder + "snapshot_Tzz_step" + suffix, snapshot_out, nPoints);    
 
                 cudaMemcpy(snapshot_in, d_Txz, matsize*sizeof(float), cudaMemcpyDeviceToHost);
                 reduce_boundary(snapshot_in, snapshot_out);
-                export_binary_float(snapshot_folder + "snapshot_Txz_step" + std::to_string(timeId-tlag) + "_" + std::to_string(nz) + "x" + std::to_string(nx) + "_shot_" + std::to_string(srcId+1) + ".bin", snapshot_out, nPoints);    
+                export_binary_float(snapshot_folder + "snapshot_Txz_step" + suffix, snapshot_out, nPoints);    
 
                 ++snapCount;
             }
@@ -592,9 +600,8 @@ void Modeling::compute_seismogram()
     dim3 grd(NTHREADS);
     dim3 blk((geometry->nrec + grd.x + 1) / grd.x);
 
-    get_seismogram_GPU<<<grd,blk>>>(d_Ps, d_Vx, d_Vz, d_rIdx, d_rIdz, d_rkwPs, 
-                                    d_seism_Ps, d_seism_Vx, d_seism_Vz, 
-                                    geometry->nrec, timeId, tlag, nt, nzz);     
+    get_seismogram_GPU<<<grd,blk>>>(d_Ps, d_Vx, d_Vz, d_rIdx, d_rIdz, d_rkwPs, d_rkwVx, d_rkwVz, d_seism_Ps, 
+                                    d_seism_Vx, d_seism_Vz, geometry->nrec, timeId, tlag, nt, nzz);     
 }
 
 void Modeling::show_time_progress()
@@ -739,10 +746,10 @@ __global__ void solve_8E2T_velocity(float * Vx, float * Vz, float * Txx, float *
     const int jp1 = (j+1)*nzz, jp2 = (j+2)*nzz, jp3 = (j+3)*nzz, jp4 = (j+4)*nzz;
     const int jm1 = (j-1)*nzz, jm2 = (j-2)*nzz, jm3 = (j-3)*nzz, jm4 = (j-4)*nzz;
 
-    if ((T[index] < (float)(tId + tlag)*dt) && (index < nxx*nzz))
-    {                
-        if((i >= 4) && (i < nzz-4) && (j >= 4) && (j < nxx-4))
-        {
+    if((i >= 4) && (i < nzz-4) && (j >= 4) && (j < nxx-4))
+    {
+        if(T[index] < (float)(tId + tlag)*dt)
+        {                
             const float Bx = 0.5f*(B[bsi + bsj] + B[bsi + jp1]);
             const float Bz = 0.5f*(B[bsi + bsj] + B[ip1 + bsj]);
 
@@ -806,10 +813,10 @@ __global__ void solve_8E2T_pressure(float * Vx, float * Vz, float * Txx, float *
     const int jp1 = (j+1)*nzz, jp2 = (j+2)*nzz, jp3 = (j+3)*nzz, jp4 = (j+4)*nzz;
     const int jm1 = (j-1)*nzz, jm2 = (j-2)*nzz, jm3 = (j-3)*nzz, jm4 = (j-4)*nzz;
 
-    if ((T[index] < (float)(tId + tlag)*dt) && (index < nxx*nzz))
-    {                
-        if((i >= 4) && (i < nzz-4) && (j >= 4) && (j < nxx-4))
-        {
+    if((i >= 4) && (i < nzz-4) && (j >= 4) && (j < nxx-4))
+    {
+        if (T[index] < (float)(tId + tlag)*dt)
+        {                
             const float M_1 = M[ip1 + jp1];
             const float M_2 = M[bsi + jp1];
             const float M_3 = M[ip1 + bsj];
@@ -846,18 +853,14 @@ __global__ void solve_8E2T_pressure(float * Vx, float * Vz, float * Txx, float *
     }
 }
 
-__global__ void get_seismogram_GPU(float * Ps, float * Vx, float * Vz, int * rIdx, int * rIdz, float * rkw, 
-                                   float * seism_Ps, float * seism_Vx, float * seism_Vz, int nrec, int tId, 
-                                   int tlag, int nt, int nzz)
+__global__ void get_seismogram_GPU(float * Ps, float * Vx, float * Vz, int * rIdx, int * rIdz, float * rkwPs,
+                                   float * rkwVx, float * rkwVz, float * seism_Ps, float * seism_Vx, 
+                                   float * seism_Vz, int nrec, int tId, int tlag, int nt, int nzz)
 {
     int index = blockIdx.x * blockDim.x + threadIdx.x;
 
     if ((index < nrec) && (tId >= tlag))
     {
-        seism_Ps[(tId - tlag) + index*nt] = 0.0f;
-        seism_Vx[(tId - tlag) + index*nt] = 0.0f;
-        seism_Vz[(tId - tlag) + index*nt] = 0.0f;
-
         for (int j = 0; j < DGS; j++)
         {
             int xi = rIdx[index] + j - 3;
@@ -866,9 +869,9 @@ __global__ void get_seismogram_GPU(float * Ps, float * Vx, float * Vz, int * rId
             {
                 int zi = rIdz[index] + i - 3;
 
-                seism_Ps[(tId - tlag) + index*nt] += rkw[i + j*DGS + index*DGS*DGS]*Ps[zi + xi*nzz];
-                seism_Vx[(tId - tlag) + index*nt] += rkw[i + j*DGS + index*DGS*DGS]*Vx[zi + xi*nzz];
-                seism_Vz[(tId - tlag) + index*nt] += rkw[i + j*DGS + index*DGS*DGS]*Vz[zi + xi*nzz];
+                seism_Ps[(tId - tlag) + index*nt] += rkwPs[i + j*DGS + index*DGS*DGS]*Ps[zi + xi*nzz];
+                seism_Vx[(tId - tlag) + index*nt] += rkwVx[i + j*DGS + index*DGS*DGS]*Vx[zi + xi*nzz];
+                seism_Vz[(tId - tlag) + index*nt] += rkwVz[i + j*DGS + index*DGS*DGS]*Vz[zi + xi*nzz];
             }
         }
     }
